@@ -1,4 +1,4 @@
-# NotebookLM_clone# Grounded Studio
+# Grounded Studio
 
 Turn your own documents into cited summaries, quizzes, flashcards and podcast-style audio. Every output comes only from the sources you load. If your sources don't contain the answer, the app says so instead of guessing.
 
