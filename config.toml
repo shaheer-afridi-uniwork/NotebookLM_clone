@@ -1,11 +1,10 @@
-# The custom stylesheet in app.py is designed for a light base theme.
 [theme]
 base = "light"
-primaryColor = "#1D4E89"
-backgroundColor = "#F4F6F9"
+primaryColor = "#3355FF"
+backgroundColor = "#F2F4FB"
 secondaryBackgroundColor = "#FFFFFF"
-textColor = "#14263D"
+textColor = "#131A3A"
 font = "sans serif"
 
-[browser]
-gatherUsageStats = false
+[client]
+toolbarMode = "minimal"
