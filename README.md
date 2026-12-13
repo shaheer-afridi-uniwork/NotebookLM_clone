@@ -1,99 +1,126 @@
-# Grounded Studio
+# Lumen Studio
 
-Turn your own documents into cited summaries, quizzes, flashcards and podcast-style audio. Every output comes only from the sources you load. If your sources don't contain the answer, the app says so instead of guessing.
+A source-grounded AI research assistant built with Streamlit and the Gemini API. Upload your own documents, then ask questions, generate summaries, take quizzes, study with flashcards, and listen to an audio overview. Every answer is built from passages retrieved out of your documents, with citations back to where they came from.
 
-Built with Streamlit and Google Gemini (official `google-genai` SDK).
+<!-- Add a screenshot or short GIF here: ![Lumen Studio](docs/screenshot.png) -->
 
-## What it does
+## Features
 
-| Tab | What you get |
-| :--- | :--- |
-| **Summary** | An executive overview, key themes and notable details at three depths (Brief, Standard, Detailed), each cited to a page or section with a supporting excerpt. Below it, an **Ask your sources** box answers follow-up questions or refuses when the answer isn't in your material. Export the summary and the Q&A session as Markdown. |
-| **Quiz** | 5-10 multiple-choice questions at Easy, Medium or Hard. Live scoring, per-question explanations with the source excerpt, retake, and a downloadable results file. |
-| **Flashcards** *(new)* | 6-30 cards in Definitions, Facts & figures or Mixed style. **Study** mode flips cards, tracks "I know this" / "Still learning", and can hide known cards. **Browse all** lists every card. Export to CSV for Anki or Quizlet. |
-| **Audio overview** | A two-host conversation built from your documents or from a public YouTube link, with per-turn citations, three voice pairs, an inline player, and MP3 and transcript downloads. |
+- **Notebooks:** keep separate workspaces for different subjects or courses. Each notebook stores its own sources, chat history and study material.
+- **Multi-format sources:** upload PDF, DOCX, TXT or Markdown files, or paste text directly. Duplicates are detected and skipped.
+- **Grounded Q&A:** questions are answered only from the most relevant passages in your documents, with `[S1]`, `[S2]` citations and a "Sources used" panel.
+- **Source scoping:** limit a question to one or more specific sources instead of the whole notebook.
+- **Summaries:** brief, standard or detailed study summaries, downloadable as Markdown.
+- **Quizzes:** multiple-choice quizzes (5 to 10 questions, three difficulty levels) with explanations and a score.
+- **Flashcards:** generate decks of 8 to 30 cards, flip through them, mark cards as known or to review, study only the ones you are still learning, and export a deck to CSV for Anki or Quizlet.
+- **Audio overview:** a two-host podcast-style script from your sources, convertible to MP3 with `edge-tts`.
+- **Local-first storage:** everything is saved as JSON in a local `data/` folder. No database required.
 
-### Also new in this version
+## How it works
 
-- **Redesigned interface:** a quieter, typography-led layout (Newsreader + IBM Plex Sans), underline tabs, a workspace stats strip (sources, words, reading time, active model), and four accent colours under *Appearance* in the sidebar.
-- **Richer source list:** reading time and page/section count per source.
-- **Configurable models:** set `GEMINI_MODEL` and `GEMINI_FALLBACK_MODELS` in `.env` so a renamed or retired model never needs a code change.
-- **More exports:** quiz results, Q&A session and flashcard deck, in addition to the summary, transcript and audio.
+1. **Extract:** text is pulled from each file (`pypdf` for PDFs, `python-docx` for Word files).
+2. **Chunk:** the text is split into overlapping passages of about 1,100 characters.
+3. **Embed:** each passage is embedded with `gemini-embedding-001` and stored in the notebook file.
+4. **Retrieve:** a question is embedded too, and the six most similar passages are found with cosine similarity (NumPy).
+5. **Generate:** the passages are sent to a Gemini model with instructions to answer only from them and to cite them.
 
-## Setup
+Summaries, quizzes, flashcards and audio scripts use up to 40 passages sampled evenly across the notebook, so later sources are not ignored.
 
-**Requirements:** Python 3.10+, a [Gemini API key](https://aistudio.google.com/apikey), and an internet connection (Gemini and the TTS services are online).
+## Getting started
+
+### Requirements
+
+- Python 3.10 or newer
+- Streamlit 1.36 or newer
+- A Gemini API key from [Google AI Studio](https://aistudio.google.com/)
+
+### Install
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\Activate.ps1
+git clone https://github.com/<your-username>/lumen-studio.git
+cd lumen-studio
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-Create a `.env` file next to `app.py`:
+`requirements.txt` should contain:
 
-```env
-GEMINI_API_KEY=your_key_here
-
-# Optional: override the model list (comma-separated fallbacks)
-# GEMINI_MODEL=gemini-3.8-flash
-# GEMINI_FALLBACK_MODELS=gemini-3.6-flash,gemini-3.5-flash-lite
+```
+streamlit
+google-genai
+numpy
+pypdf
+python-docx
+edge-tts
 ```
 
-You can also paste a key into **API and model** in the sidebar at runtime. Never commit `.env` or hardcode keys.
+### Run
 
 ```bash
+export GEMINI_API_KEY="your-key-here"   # Windows PowerShell: $env:GEMINI_API_KEY="your-key-here"
 streamlit run app.py
 ```
 
-The app opens at `http://localhost:8501`.
+You can also skip the environment variable and paste the key into the sidebar.
 
-> **Check your model names.** The defaults in `app.py` must exist on your Gemini account. If a call fails with HTTP 404, set `GEMINI_MODEL` to a model listed in Google AI Studio.
-
-## How grounding works
-
-- **Closed-world instruction:** one system prompt forbids outside facts, assumptions and invented anecdotes for every feature.
-- **Citation anchors:** PDFs are tagged `[Page N]`; TXT, MD, DOCX and pasted text are split into `[Section N]` blocks (about 1,800 characters each) before being sent.
-- **Structured output:** responses are validated against Pydantic schemas (`GroundedSummary`, `GroundedQuiz`, `FlashcardDeck`, `AudioOverviewScript`).
-- **Deterministic refusal:** when sources fall short, the model sets `sufficient_information=false` and the app shows: *"The provided sources do not contain sufficient information for this."*
-- **Known limits:** grounding is enforced by prompting and schema validation. Quotes are requested verbatim but not programmatically verified, so spot-check important citations. Corpora over 450,000 characters are truncated, and the app warns you.
-
-## Architecture
-
-`app.py` is organised into single-responsibility layers:
-
-| Layer | Responsibility |
-| :--- | :--- |
-| 1. Configuration & prompts | Model settings, presets, themes, system instruction, prompt templates |
-| 2. Schemas & models | `SourceDocument` and Pydantic output contracts |
-| 3. Document parsing | PDF/DOCX/TXT/MD extraction, cleaning, segmentation, fingerprinting, YouTube URL parsing |
-| 4. Gemini agent | Cached client, structured calls, retry with backoff, model failover |
-| 5. Audio pipeline | Edge TTS with gTTS fallback, ID3 stripping, transcript-only fallback |
-| 6. Exports, theme, UI | Markdown/CSV exporters, CSS injection, session state, tabs |
-
-Changing the loaded sources clears all generated outputs so nothing ever refers to documents that are no longer loaded.
-
-## Project files
+## Project structure
 
 ```
-app.py                          Streamlit application
-requirements.txt                Python dependencies
-.streamlit/config.toml          Light base theme (matches the custom CSS)
-.devcontainer/devcontainer.json GitHub Codespaces / Dev Container setup
+lumen-studio/
+├── app.py                 # The whole application
+├── requirements.txt
+├── .streamlit/
+│   └── config.toml        # Dark theme and colors the design is built around
+├── data/                  # Created at runtime: notebooks and uploads (not committed)
+└── README.md
 ```
 
-## Troubleshooting
+## Configuration
 
-- **401 / 403:** the API key is missing or invalid. Check `.env` (no quotes or spaces) or try the sidebar override.
-- **404 on every model:** the configured model names aren't available to your key. Set `GEMINI_MODEL`.
-- **429 / 503:** rate limit or overload. The app retries with backoff and then tries the next model; if it still fails, wait 15-30 seconds.
-- **PDF: "No extractable text":** it's likely a scanned image. OCR it first, or paste the text.
-- **Encrypted PDF:** upload an unlocked copy.
-- **YouTube error:** only public videos work. Private, unlisted, age-restricted and region-locked videos are rejected by Gemini.
-- **Audio fails:** both TTS libraries need outbound internet. If both fail, the transcript is still shown and downloadable.
-- **Outputs vanished after adding a file:** intentional, see *How grounding works*.
+Settings live at the top of `app.py`:
 
-## Security notes
+| Setting | Purpose |
+| --- | --- |
+| `APP_NAME` | The name shown in the sidebar, hero and page title |
+| `DEFAULT_MODEL` | Gemini model used for answers, summaries, quizzes and flashcards |
+| `EMBED_MODEL` | Gemini embedding model used for retrieval |
+| `CHUNK_SIZE`, `CHUNK_OVERLAP` | How documents are split into passages |
 
-- Keys stay in `.env` or the sidebar field and are never written to disk by the app.
-- The dev container disables CORS and XSRF protection **only** so the Codespaces preview works. Remove those flags for any real deployment.
+If generation fails with a "model not found" error, set `DEFAULT_MODEL` to a model name available to your API key.
+
+## Privacy and safety
+
+- Your documents and chat history stay in the local `data/` folder. The text of your passages and questions is sent to the Gemini API to produce embeddings and answers.
+- Never commit your API key. Add this to `.gitignore` so your notebooks and local files are not published either:
+
+```
+data/
+.venv/
+__pycache__/
+.env
+```
+
+## Limitations
+
+- **Storage:** embeddings are stored inside each notebook's JSON file, so notebooks with many large documents will load slowly. A vector store such as FAISS or Chroma would be the natural upgrade.
+- **Scanned PDFs:** there is no OCR, so image-only PDFs produce no text.
+- **No streaming:** answers appear once fully generated.
+- **Single user:** the app is designed for local, single-user use and has no authentication.
+- **AI output can be wrong.** Check important claims against the original sources using the citations.
+
+## Roadmap ideas
+
+- Replace JSON embedding storage with a proper vector database
+- OCR support for scanned documents
+- Streaming answers
+- Spaced-repetition scheduling for flashcards
+- Per-passage citation previews that show the exact source text
+
+## Author
+
+Built by Shaheer Afridi ([@shaheer-afridi-ds](https://github.com/shaheer-afridi-ds)).
+
+## License
+
+Add a license before publishing (MIT is a common choice for portfolio projects) and describe it here.
